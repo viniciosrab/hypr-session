@@ -540,7 +540,11 @@ Item {
             r.claimed.push(c.address)
             var spot = Model.placement(entry, c.address, n)
             if (spot) r.placements.push(spot)
-            return moveWindow(c.address, entry.workspaces[n])
+            return moveWindow(c.address, entry.workspaces[n]).then(function() {
+              // Pseudotile it right away, not after the whole restore: a shell
+              // restart midway (an update at boot) would leave it tiled
+              if (spot && spot.pseudo) return pseudoPlace(spot, true)
+            })
           })
         }).then(function() { return true })
       })
@@ -761,23 +765,27 @@ Item {
   }
 
   // A restored window that was pseudotiled with Super + P when saved: pseudotile
-  // it again at its saved size, and follow it like one flipped by hand
-  function pseudoRestore(placements) {
+  // it again at its saved size and, when `track`, follow it like one flipped by hand
+  function pseudoPlace(p, track) {
     if (!settings.rememberPseudoSize) return Promise.resolve()
-    return each(placements.filter(function(p) { return p.pseudo }), function(p) {
-      var addr = Model.windowAddress(p.addr)
-      return dispatch("hl.dsp.window.pseudo({ action = \"enable\", window = \"address:" + addr + "\" })").then(function() {
-        return dispatch("hl.dsp.window.resize({ x = " + p.w + ", y = " + p.h + ", window = \"address:" + addr + "\" })")
-      }).then(function() {
-        return hyprJson(["clients", "-j"])
-      }).then(function(clients) {
-        var client = (clients || []).filter(function(c) { return Model.windowAddress(c.address) === addr })[0]
-        if (!client) return
-        var ctx = Model.pseudoContext(client, clients)
-        root.pseudoTracked = Model.pseudoOpened(root.pseudoTracked, addr, client.class, ctx, [p.w, p.h], client.initialTitle)
-        log("pseudo: restored " + client.class + " " + addr + " " + ctx + " at " + p.w + "x" + p.h)
-      })
+    var addr = Model.windowAddress(p.addr)
+    return dispatch("hl.dsp.window.pseudo({ action = \"enable\", window = \"address:" + addr + "\" })").then(function() {
+      return dispatch("hl.dsp.window.resize({ x = " + p.w + ", y = " + p.h + ", window = \"address:" + addr + "\" })")
+    }).then(function() {
+      return track ? hyprJson(["clients", "-j"]) : null
+    }).then(function(clients) {
+      var client = (clients || []).filter(function(c) { return Model.windowAddress(c.address) === addr })[0]
+      if (!client) return
+      var ctx = Model.pseudoContext(client, clients)
+      root.pseudoTracked = Model.pseudoOpened(root.pseudoTracked, addr, client.class, ctx, [p.w, p.h], client.initialTitle)
+      log("pseudo: restored " + client.class + " " + addr + " " + ctx + " at " + p.w + "x" + p.h)
     })
+  }
+
+  // After the layout is rebuilt: set the restored pseudotiled windows' size
+  // again, in case a rebuild moved them in and out of the tiling
+  function pseudoRestore(placements) {
+    return each(placements.filter(function(p) { return p.pseudo }), function(p) { return pseudoPlace(p, false) })
   }
 
   function trackPseudoOnce() {

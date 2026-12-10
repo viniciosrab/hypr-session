@@ -76,6 +76,13 @@ ShellRoot {
           && harness.logText.indexOf("pseudo: restored p " + addr + " alone at 1446x910") !== -1
           && addr in harness.service.pseudoTracked && harness.service.pseudoTracked[addr].pseudo === true
       } },
+    { name: "a pseudotiled window gets its size as soon as it is placed, before the next app launches",
+      until: function() {
+        var addr = (harness.clients().filter(function(c) { return c.class === "p" })[0] || {}).address
+        var size = harness.callsText.indexOf("resize({ x = 1446, y = 910, window = \"address:" + addr + "\" })")
+        var next = harness.callsText.indexOf("fakeapp-f")
+        return !!addr && size !== -1 && next !== -1 && size < next
+      } },
     { name: "keeps a copy of what was restored and reports it",
       until: function() {
         return JSON.parse(harness.restoredText || "[]").length === 4 && harness.service.lastRestoreText === "everything in place"
@@ -102,8 +109,8 @@ ShellRoot {
       JSON.stringify([
         { cmd: ["fakeapp-a"], class: "a", workspaces: ["3"], geometry: [{ at: [0, 0], size: [100, 100], floating: false }] },
         { cmd: ["fakeapp-c"], class: "c", workspaces: ["4"], geometry: [{ at: [0, 0], size: [100, 100], floating: false }] },
-        { cmd: ["fakeapp-f", "--x"], class: "f", workspaces: ["5"], geometry: [{ at: [50, 60], size: [300, 200], floating: true }] },
-        { cmd: ["fakeapp-p"], class: "p", workspaces: ["6"], geometry: [{ at: [237, 98], size: [1446, 910], floating: false, pseudo: true }] }
+        { cmd: ["fakeapp-p"], class: "p", workspaces: ["6"], geometry: [{ at: [237, 98], size: [1446, 910], floating: false, pseudo: true }] },
+        { cmd: ["fakeapp-f", "--x"], class: "f", workspaces: ["5"], geometry: [{ at: [50, 60], size: [300, 200], floating: true }] }
       ]),
       JSON.stringify({ ignored: ["c"] }),
       harness.home + "/.local/state/hypr-session.json", harness.settingsPath]
